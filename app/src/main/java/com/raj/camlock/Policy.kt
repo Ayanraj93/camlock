@@ -57,6 +57,17 @@ object Policy {
         return hash(salt, pw) == p.getString("hash", "")
     }
 
+    // ---------- Device Owner (ADB setup) ----------
+    // true = ADB se device owner set ho chuka hai, setup guide ki zarurat nahi
+    fun isOwner(c: Context) = dpm(c).isDeviceOwnerApp(c.packageName)
+
+    // ---------- Theme (sirf Light ya Dark) ----------
+    fun isDark(c: Context) = prefs(c).getBoolean("dark", false)
+
+    fun setDark(c: Context, dark: Boolean) {
+        prefs(c).edit().putBoolean("dark", dark).apply()
+    }
+
     // ---------- Log ----------
     fun log(c: Context, msg: String) {
         val t = SimpleDateFormat("dd MMM HH:mm:ss", Locale.getDefault()).format(Date())
