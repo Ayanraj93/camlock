@@ -339,8 +339,7 @@ class MainActivity : Activity() {
         })
 
         if (Policy.hasQuestion(this)) {
-            root.addView(tv("
-Ya security question se:", 16f))
+            root.addView(tv("\nYa security question se:", 16f))
             root.addView(tv(Policy.question(this), 18f))
             val ans = EditText(this).apply {
                 hint = "Jawab"
@@ -391,8 +390,7 @@ Ya security question se:", 16f))
                 }
             })
         } else {
-            root.addView(tv("
-Security question abhi set nahi hai. Password yaad ho to main screen par se set kar lo.", 14f))
+            root.addView(tv("\nSecurity question abhi set nahi hai. Password yaad ho to main screen par se set kar lo.", 14f))
         }
 
         root.addView(btn("Wapas") {
@@ -405,8 +403,7 @@ Security question abhi set nahi hai. Password yaad ho to main screen par se set 
 
     private fun themeRow(): LinearLayout {
         val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        row.addView(tv("
-Theme:", 16f))
+        row.addView(tv("\nTheme:", 16f))
         val group = RadioGroup(this)
         val light = RadioButton(this).apply { text = "Light"; id = 101 }
         val dark = RadioButton(this).apply {
@@ -497,12 +494,9 @@ Theme:", 16f))
 
         root.addView(tv("Step 1: Phone se saare accounts hatao", 18f))
         root.addView(tv(
-            "Settings → Accounts (ya Passwords & accounts) → har account (Google, Samsung, Mi, jo bhi ho) → Remove account.
-" +
-            "Dual apps / Second space / Work profile / extra user ho to wo bhi hatao.
-" +
-            "Device owner tabhi set hota hai jab phone mein koi account na ho. Setup ke baad accounts wapas jod sakte ho.
-" +
+            "Settings → Accounts (ya Passwords & accounts) → har account (Google, Samsung, Mi, jo bhi ho) → Remove account.\n" +
+            "Dual apps / Second space / Work profile / extra user ho to wo bhi hatao.\n" +
+            "Device owner tabhi set hota hai jab phone mein koi account na ho. Setup ke baad accounts wapas jod sakte ho.\n" +
             "Dhyan: account hatane par phone mein sync hua data (jaise contacts) hat sakta hai, cloud mein safe rehta hai. WhatsApp/photos ka backup pehle le lo."
         ))
 
@@ -520,28 +514,27 @@ Theme:", 16f))
             cmd("pkg update -y && pkg install -y android-tools")
 
             root.addView(tv("Step 5: Pair karo", 18f))
-            root.addView(tv("Wireless debugging → "Pair device with pairing code" dabao. Pairing code aur port dikhega. Termux ko split-screen ya popup mein kholo (warna ye dialog band ho jata hai) aur chalao:"))
+            root.addView(tv("Wireless debugging → \"Pair device with pairing code\" dabao. Pairing code aur port dikhega. Termux ko split-screen ya popup mein kholo (warna ye dialog band ho jata hai) aur chalao:"))
             cmd("adb pair localhost:PAIR_PORT")
             root.addView(tv("PAIR_PORT ki jagah wo port likho, phir pairing code daalo."))
 
             root.addView(tv("Step 6: Connect karo", 18f))
-            root.addView(tv("Wireless debugging ki main screen par "IP address & Port" dikhta hai (ye port pair wale se alag hota hai):"))
+            root.addView(tv("Wireless debugging ki main screen par \"IP address & Port\" dikhta hai (ye port pair wale se alag hota hai):"))
             cmd("adb connect localhost:CONNECT_PORT")
 
             root.addView(tv("Step 7: CamLock ko Device Owner banao", 18f))
             cmd("adb shell dpm set-device-owner $packageName/.AdminReceiver")
-            root.addView(tv("Success dikhna chahiye: "Success. Device owner set to package ...""))
+            root.addView(tv("Success dikhna chahiye: \"Success. Device owner set to package ...\""))
         } else {
             // Android 10 ya usse purana: Wireless debugging nahi hota, isliye PC chahiye
             root.addView(tv("Step 2: PC se ADB chalao (Android 10 ya usse purana)", 18f))
             root.addView(tv(
-                "Android 10 ya usse purane mein Wireless debugging nahi hota, isliye sirf phone aur Termux se ye setup nahi hoga. PC (ADB tools ke saath) chahiye.
-" +
+                "Android 10 ya usse purane mein Wireless debugging nahi hota, isliye sirf phone aur Termux se ye setup nahi hoga. PC (ADB tools ke saath) chahiye.\n" +
                 "Settings → About phone → Build number 7 baar tap. Developer options → USB debugging ON. Phone ko USB se PC se jodo, phir PC par ye chalao:"
             ))
             root.addView(btn("Developer options kholo") { openDevOptions() })
             cmd("adb shell dpm set-device-owner $packageName/.AdminReceiver")
-            root.addView(tv("Success dikhna chahiye: "Success. Device owner set to package ...""))
+            root.addView(tv("Success dikhna chahiye: \"Success. Device owner set to package ...\""))
         }
 
         root.addView(tv("Aakhri step: Is app par wapas aao", 18f))
@@ -554,13 +547,10 @@ Theme:", 16f))
 
         root.addView(tv("Agar error aaye:", 18f))
         root.addView(tv(
-            "• "already some accounts" → koi account bacha hai, hatao.
-" +
-            "• "already several users" → second space / dual apps / work profile / extra user hatao.
-" +
-            "• Xiaomi/Redmi/Poco par "MANAGE_DEVICE_ADMINS" wala error aaye to Developer options mein "USB debugging (Security settings)" ON karo.
-" +
-            "• "adb: command not found" → Step 4 dobara chalao."
+            "• \"already some accounts\" → koi account bacha hai, hatao.\n" +
+            "• \"already several users\" → second space / dual apps / work profile / extra user hatao.\n" +
+            "• Xiaomi/Redmi/Poco par \"MANAGE_DEVICE_ADMINS\" wala error aaye to Developer options mein \"USB debugging (Security settings)\" ON karo.\n" +
+            "• \"adb: command not found\" → Step 4 dobara chalao."
         ))
     }
 
@@ -700,16 +690,14 @@ Theme:", 16f))
         root.addView(tv("(Upar Password box mein password likho, ya khali chhodo to fingerprint maangega)", 12f))
 
         if (!owner) {
-            root.addView(tv("
-Abhi sirf Device Admin se chal raha hai (Android 8/9 mein theek hai). Zyada pakka lock chahiye to Device Owner bana sakte ho (tab app uninstall nahi ho payegi).", 14f))
+            root.addView(tv("\nAbhi sirf Device Admin se chal raha hai (Android 8/9 mein theek hai). Zyada pakka lock chahiye to Device Owner bana sakte ho (tab app uninstall nahi ho payegi).", 14f))
             root.addView(btn("Device Owner setup guide (optional)") {
                 showGuide = true
                 render()
             })
         }
 
-        root.addView(tv("
-Activity History:", 16f))
+        root.addView(tv("\nActivity History:", 16f))
         root.addView(tv(Policy.logText(this).ifBlank { "Khali hai" }, 13f))
         root.addView(btn("Clear History") {
             Policy.clearLog(this)

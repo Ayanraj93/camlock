@@ -72,7 +72,7 @@ object Policy {
 
     // Jawab ko trim + chhota (lowercase) + extra space hata kar compare karte hain
     private fun normAnswer(a: String) =
-        a.trim().lowercase(Locale.ROOT).replace(Regex("\s+"), " ")
+        a.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 
     fun setQuestion(c: Context, q: String, answer: String) {
         val salt = UUID.randomUUID().toString()
@@ -337,8 +337,7 @@ object Policy {
         val t = SimpleDateFormat("dd MMM HH:mm:ss", Locale.getDefault()).format(Date())
         val old = (prefs(c).getString("log", "") ?: "")
             .lines().filter { it.isNotBlank() }.take(19)
-        prefs(c).edit().putString("log", (listOf("$t  $msg") + old).joinToString("
-")).apply()
+        prefs(c).edit().putString("log", (listOf("$t  $msg") + old).joinToString("\n")).apply()
     }
 
     fun logText(c: Context): String = prefs(c).getString("log", "") ?: ""
