@@ -39,12 +39,14 @@ class CamService : Service() {
             finish()
             return START_NOT_STICKY
         }
+        val durationMs = intent?.getLongExtra("durationMs", -1L) ?: -1L
         val endAt = intent?.getLongExtra("endAt", 0L) ?: 0L
-        val left = endAt - System.currentTimeMillis()
-        if (left <= 0) {
+        val left = if (durationMs > 0L) durationMs else (endAt - System.currentTimeMillis())
+        if (left <= 0L) {
             finish()
             return START_NOT_STICKY
         }
+        val notifEndAt = if (endAt > 0L) endAt else (System.currentTimeMillis() + left)
 
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
@@ -67,7 +69,7 @@ class CamService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("Camera ON hai")
             .setContentText("Timer khatam hote hi apne aap band ho jayega")
-            .setWhen(endAt)
+            .setWhen(notifEndAt)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
             .setOngoing(true)
