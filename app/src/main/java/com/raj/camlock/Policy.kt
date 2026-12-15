@@ -24,30 +24,30 @@ object Policy {
     fun admin(c: Context) = ComponentName(c, AdminReceiver::class.java)
     private fun prefs(c: Context) = c.getSharedPreferences("camlock", Context.MODE_PRIVATE)
 
-    // Check karein ki Device Admin active hai ya nahi
     fun isAdmin(c: Context) = dpm(c).isAdminActive(admin(c))
 
-    // Camera chalu hai?
     fun isOn(c: Context) = isAdmin(c) && !dpm(c).getCameraDisabled(admin(c))
 
-    // enabled=true -> camera chalu, false -> camera band
     fun setCamera(c: Context, enabled: Boolean): Boolean {
         if (!isAdmin(c)) {
-            log(c, "Device Admin active nahi hai")
+            log(c, Lang.t(c, "Device Admin is not active", "डिवाइस एडमिन सक्रिय नहीं है"))
             return false
         }
         return try {
             dpm(c).setCameraDisabled(admin(c), !enabled)
             if (!enabled) clearCameraSession(c)
-            log(c, if (enabled) "Camera ON" else "Camera OFF")
+            log(
+                c,
+                if (enabled) Lang.t(c, "Camera ON", "कैमरा चालू")
+                else Lang.t(c, "Camera OFF", "कैमरा बंद")
+            )
             true
         } catch (e: Throwable) {
-            log(c, "Error: ${e.message}")
+            log(c, Lang.t(c, "Error: ${e.message}", "त्रुटि: ${e.message}"))
             false
         }
     }
 
-    // Power off ya restart hone par camera auto-lock karo (sirf ON tha to history mein log karo)
     fun lockCameraOnPowerEvent(c: Context, reason: String) {
         clearCameraSession(c)
         if (!isAdmin(c)) return
@@ -58,7 +58,7 @@ object Policy {
                 log(c, reason)
             }
         } catch (e: Throwable) {
-            log(c, "Error: ${e.message}")
+            log(c, Lang.t(c, "Error: ${e.message}", "त्रुटि: ${e.message}"))
         }
     }
 
@@ -80,7 +80,6 @@ object Policy {
             .commit()
     }
 
-    // Camera ON session ka bacha hua monotonic samay (0 = session nahi hai / khatam / reboot hua)
     fun cameraSessionLeftMs(c: Context): Long {
         val p = prefs(c)
         val endElapsed = p.getLong("cam_end_elapsed", 0L)
@@ -92,22 +91,30 @@ object Policy {
         val rebooted = (savedBoot != -1 && nowBoot != -1 && nowBoot != savedBoot) ||
             (nowElapsed < startElapsed)
         if (rebooted) {
-            lockCameraOnPowerEvent(c, "Phone restart -> auto OFF")
+            lockCameraOnPowerEvent(
+                c,
+                Lang.t(c, "Device restarted -> Auto OFF", "फोन रीस्टार्ट -> अपने आप बंद")
+            )
             return 0L
         }
         val rem = endElapsed - nowElapsed
         if (rem <= 0L) {
-            lockCameraOnPowerEvent(c, "Timer khatam -> auto OFF")
+            lockCameraOnPowerEvent(
+                c,
+                Lang.t(c, "Timer ended -> Auto OFF", "टाइमर पूरा -> अपने आप बंद")
+            )
             return 0L
         }
         return rem
     }
 
-    // App khulne par verify karo: agar reboot hua tha ya timer khatam ho chuka hai to camera lock rahe
     fun verifyCameraSession(c: Context) {
         val rem = cameraSessionLeftMs(c)
         if (rem <= 0L && isOn(c)) {
-            lockCameraOnPowerEvent(c, "Auto OFF (session khatam / restart)")
+            lockCameraOnPowerEvent(
+                c,
+                Lang.t(c, "Auto OFF (session ended / restart)", "अपने आप बंद (सेशन पूरा / रीस्टार्ट)")
+            )
         }
     }
 
@@ -130,7 +137,7 @@ object Policy {
         return hash(salt, pw) == p.getString("hash", "")
     }
 
-    // ---------- Security question (password reset ka doosra tarika) ----------
+    // ---------- Security question ----------
     fun hasQuestion(c: Context) = prefs(c).contains("qhash")
 
     fun question(c: Context): String = prefs(c).getString("q", "") ?: ""
@@ -189,7 +196,6 @@ object Policy {
         LockoutService.start(c)
     }
 
-    // Har second notification / UI tick ke liye lightweight monotonic read
     fun peekLockLeftMs(c: Context): Long {
         val p = prefs(c)
         val savedRem = p.getLong("qlock_rem", 0L)
@@ -208,18 +214,12 @@ object Policy {
         return (savedRem - passed).coerceAtLeast(0L)
     }
 
-    /**
-     * Pure internal monotonic timer (Settings Date/Time ko bina chhede):
-     * - Sirf SystemClock.elapsedRealtime() se time ghatta hai (Date/Time badalne ka 0 asar).
-     * - Power off / restart par bacha hua samay surakshit rehta hai aur phone ON hote hi wahin se resume hota hai.
-     */
     private fun syncLockout(c: Context, isBootEvent: Boolean): Long {
         val p = prefs(c)
         val nowElapsed = SystemClock.elapsedRealtime()
         val nowWall = System.currentTimeMillis()
         val nowBoot = bootCount(c)
 
-        // Purane version se upgrade compatibility
         if (!p.contains("qlock_rem")) {
             val legacyEnd = p.getLong("qlock", 0L)
             val legacyLeft = legacyEnd - nowWall
@@ -266,7 +266,7 @@ object Policy {
         val newRem = (savedRem - passedMs).coerceAtLeast(0L)
         if (newRem <= 0L) {
             clearLockoutState(c)
-            log(c, "Lockout timer khatam")
+            log(c, Lang.t(c, "Lockout timer ended", "लॉकआउट टाइमर समाप्त"))
             return 0L
         }
 
@@ -281,7 +281,14 @@ object Policy {
             .commit()
 
         if (clockTampered && !alreadyLoggedTamper) {
-            log(c, "Time/Date badlav detect hua (timer surakshit)")
+            log(
+                c,
+                Lang.t(
+                    c,
+                    "Date/Time change detected (timer protected)",
+                    "तारीख/समय बदलाव का पता चला (टाइमर सुरक्षित)"
+                )
+            )
         }
 
         return newRem
@@ -298,25 +305,19 @@ object Policy {
     fun onBootLockout(c: Context) {
         val rem = syncLockout(c, isBootEvent = true)
         if (rem > 0L) {
-            log(c, "Restart ke baad lockout jaari (${formatDuration(rem)} baaki)")
+            val dur = Lang.formatDuration(c, rem)
+            log(
+                c,
+                Lang.t(
+                    c,
+                    "Lockout resumed after restart ($dur remaining)",
+                    "रीस्टार्ट के बाद लॉकआउट जारी ($dur शेष)"
+                )
+            )
             LockoutService.start(c)
         }
     }
 
-    // Hamesha poore seconds ke saath dikhao (ghante, min aur sec teeno)
-    fun formatDuration(ms: Long): String {
-        val totalSec = ((ms + 999L) / 1000L).coerceAtLeast(1L)
-        val hours = totalSec / 3600L
-        val mins = (totalSec % 3600L) / 60L
-        val secs = totalSec % 60L
-        return when {
-            hours > 0L -> String.format(Locale.US, "%d ghante %02d min %02d sec", hours, mins, secs)
-            mins > 0L -> String.format(Locale.US, "%d min %02d sec", mins, secs)
-            else -> String.format(Locale.US, "%d sec", secs)
-        }
-    }
-
-    // Har 3 galat jawab par lock: 5 min, 10 min, 20 min ... (max 24 ghante)
     fun checkAnswer(c: Context, answer: String): Boolean {
         if (answerLockLeftMs(c) > 0L) return false
         val p = prefs(c)
@@ -333,17 +334,16 @@ object Policy {
                 val mins = (5L shl minOf(round, 8)).coerceAtMost(1440L)
                 startLockout(c, mins * 60_000L)
             }
-            log(c, "Security question: galat jawab")
+            log(c, Lang.t(c, "Security question: incorrect answer", "सुरक्षा प्रश्न: गलत उत्तर"))
         }
         return ok
     }
 
     fun answerTriesLeft(c: Context): Int = 3 - (prefs(c).getInt("qfails", 0) % 3)
 
-    // ---------- Device Owner (ADB setup) ----------
+    // ---------- Device Owner ----------
     fun isOwner(c: Context) = dpm(c).isDeviceOwnerApp(c.packageName)
 
-    // v8 mein laga hua Settings Date/Time lock hatao taaki user freely manual Date/Time badal sake
     fun releaseTimeLock(c: Context) {
         if (!isOwner(c)) return
         val d = dpm(c)
@@ -363,11 +363,17 @@ object Policy {
         }
     }
 
-    // ---------- Theme (sirf Light ya Dark) ----------
+    // ---------- Theme & Language ----------
     fun isDark(c: Context) = prefs(c).getBoolean("dark", false)
 
     fun setDark(c: Context, dark: Boolean) {
         prefs(c).edit().putBoolean("dark", dark).apply()
+    }
+
+    fun lang(c: Context): String = prefs(c).getString("lang", Lang.EN) ?: Lang.EN
+
+    fun setLang(c: Context, code: String) {
+        prefs(c).edit().putString("lang", if (code == Lang.HI) Lang.HI else Lang.EN).apply()
     }
 
     // ---------- Log ----------

@@ -41,9 +41,7 @@ class MainActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private var resetMode = false
-    // Android 8/9 par optional Device Owner guide dikhana hai ya nahi
     private var showGuide = false
-    // Password bhool gaye wali screen / security question badalne wali screen
     private var forgotMode = false
     private var questionMode = false
 
@@ -51,6 +49,8 @@ class MainActivity : Activity() {
     private var lockTickRunnable: Runnable? = null
 
     private var darkMode = false
+
+    private fun s(en: String, hi: String): String = Lang.t(this, en, hi)
 
     // Theme palette (Clean White Light theme & Pure AMOLED Dark theme)
     private fun colBg() = if (darkMode) Color.BLACK else Color.parseColor("#F5F7FA")
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
 
     // ---------- Top Header Bar + Right Corner 3-Dot Menu ----------
 
@@ -249,7 +249,11 @@ class MainActivity : Activity() {
             setTextColor(colText())
         })
         titleCol.addView(TextView(this).apply {
-            text = if (Policy.isOwner(this@MainActivity)) "Device Owner Active • v9" else "Camera Security • v9"
+            text = if (Policy.isOwner(this@MainActivity)) {
+                s("Device Owner Active \u2022 v9", "डिवाइस ओनर सक्रिय \u2022 v9")
+            } else {
+                s("Camera Security \u2022 v9", "कैमरा सुरक्षा \u2022 v9")
+            }
             textSize = 12f
             setTextColor(colSubText())
         })
@@ -261,7 +265,7 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(colText())
             gravity = Gravity.CENTER
-            contentDescription = "Menu"
+            contentDescription = s("Menu", "मेनू")
             background = roundedBg(colInputBg(), 22, colBorder(), 1)
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
             setOnClickListener { showTopMenu(it) }
@@ -276,41 +280,54 @@ class MainActivity : Activity() {
         val ready = Policy.hasPassword(this) &&
             (Policy.isOwner(this) || (Build.VERSION.SDK_INT < 29 && Policy.isAdmin(this)))
 
-        // 1: Theme option
-        val themeLabel = if (darkMode) "Theme: Dark (Badlein)" else "Theme: Light (Badlein)"
+        // 1: Theme (clean label, no "(Badlein)")
+        val themeLabel = if (darkMode) {
+            s("Theme: Dark", "थीम: डार्क")
+        } else {
+            s("Theme: Light", "थीम: लाइट")
+        }
         m.add(0, 1, 0, themeLabel)
 
-        // 2, 3, 4: Password bhool gaye, Fingerprint reset & Security question
+        // 2: Language option (English / Hindi)
+        val langLabel = s("Language: English", "भाषा: हिन्दी")
+        m.add(0, 2, 1, langLabel)
+
+        // 3, 4, 5: Forgot password, Fingerprint reset & Security question
         if (ready) {
-            m.add(0, 2, 1, "Password bhool gaye? (Reset)")
-            m.add(0, 3, 2, "Fingerprint se password reset")
-            val qLabel = if (Policy.hasQuestion(this)) "Security question badlo" else "Security question set karo"
-            m.add(0, 4, 3, qLabel)
+            m.add(0, 3, 2, s("Forgot Password?", "पासवर्ड भूल गए?"))
+            m.add(0, 4, 3, s("Reset Password with Fingerprint", "फिंगरप्रिंट से पासवर्ड रीसेट करें"))
+            val qLabel = if (Policy.hasQuestion(this)) {
+                s("Change Security Question", "सुरक्षा प्रश्न बदलें")
+            } else {
+                s("Set Security Question", "सुरक्षा प्रश्न सेट करें")
+            }
+            m.add(0, 5, 4, qLabel)
         }
 
         if (!Policy.isOwner(this) && Build.VERSION.SDK_INT < 29 && Policy.isAdmin(this)) {
-            m.add(0, 5, 4, "Device Owner setup guide")
+            m.add(0, 6, 5, s("Device Owner Setup Guide", "डिवाइस ओनर सेटअप गाइड"))
         }
 
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> showThemeDialog()
-                2 -> {
+                2 -> showLanguageDialog()
+                3 -> {
                     questionMode = false
                     resetMode = false
                     forgotMode = true
                     render()
                 }
-                3 -> {
-                    bioAuth("Password reset karne ke liye fingerprint scan karein") {
+                4 -> {
+                    bioAuth(s("Scan fingerprint to reset password", "पासवर्ड रीसेट करने के लिए फिंगरप्रिंट स्कैन करें")) {
                         forgotMode = false
                         questionMode = false
                         resetMode = true
                         render()
                     }
                 }
-                4 -> promptVerifyForQuestion()
-                5 -> {
+                5 -> promptVerifyForQuestion()
+                6 -> {
                     forgotMode = false
                     questionMode = false
                     showGuide = true
@@ -324,12 +341,12 @@ class MainActivity : Activity() {
 
     private fun showThemeDialog() {
         val options = arrayOf(
-            "Light (Clean White)",
-            "Dark (AMOLED Black)"
+            s("Light", "लाइट"),
+            s("Dark", "डार्क")
         )
         val current = if (Policy.isDark(this)) 1 else 0
         AlertDialog.Builder(this)
-            .setTitle("Theme chunein")
+            .setTitle(s("Select Theme", "थीम चुनें"))
             .setSingleChoiceItems(options, current) { dialog, which ->
                 val wantDark = which == 1
                 dialog.dismiss()
@@ -338,7 +355,24 @@ class MainActivity : Activity() {
                     recreate()
                 }
             }
-            .setNegativeButton("Band karo", null)
+            .setNegativeButton(s("Cancel", "रद्द करें"), null)
+            .show()
+    }
+
+    private fun showLanguageDialog() {
+        val options = arrayOf("English", "हिन्दी")
+        val current = if (Lang.isHindi(this)) 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle(s("Select Language", "भाषा चुनें"))
+            .setSingleChoiceItems(options, current) { dialog, which ->
+                val newLang = if (which == 1) Lang.HI else Lang.EN
+                dialog.dismiss()
+                if (newLang != Policy.lang(this)) {
+                    Policy.setLang(this, newLang)
+                    render()
+                }
+            }
+            .setNegativeButton(s("Cancel", "रद्द करें"), null)
             .show()
     }
 
@@ -348,38 +382,46 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(10), dp(20), dp(4))
         }
         val pwInput = EditText(this).apply {
-            hint = "Current password"
+            hint = s("Current password", "वर्तमान पासवर्ड")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         box.addView(pwInput)
 
         AlertDialog.Builder(this)
-            .setTitle(if (Policy.hasQuestion(this)) "Security question badlo" else "Security question set karo")
-            .setMessage("Aage badhne ke liye password daalein ya Fingerprint scan karein.")
+            .setTitle(
+                if (Policy.hasQuestion(this)) s("Change Security Question", "सुरक्षा प्रश्न बदलें")
+                else s("Set Security Question", "सुरक्षा प्रश्न सेट करें")
+            )
+            .setMessage(
+                s(
+                    "Enter your password or scan your fingerprint to continue.",
+                    "आगे बढ़ने के लिए अपना पासवर्ड दर्ज करें या फिंगरप्रिंट स्कैन करें।"
+                )
+            )
             .setView(box)
-            .setPositiveButton("Password verify") { _, _ ->
+            .setPositiveButton(s("Verify Password", "पासवर्ड सत्यापित करें")) { _, _ ->
                 if (Policy.check(this, pwInput.text.toString())) {
                     forgotMode = false
                     resetMode = false
                     questionMode = true
                     render()
                 } else {
-                    toast("Galat password")
+                    toast(s("Incorrect password", "गलत पासवर्ड"))
                 }
             }
-            .setNeutralButton("Fingerprint") { _, _ ->
-                bioAuth("Security question ke liye fingerprint scan karein") {
+            .setNeutralButton(s("Fingerprint", "फिंगरप्रिंट")) { _, _ ->
+                bioAuth(s("Scan fingerprint to manage security question", "सुरक्षा प्रश्न के लिए फिंगरप्रिंट स्कैन करें")) {
                     forgotMode = false
                     resetMode = false
                     questionMode = true
                     render()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNegativeButton(s("Cancel", "रद्द करें"), null)
             .show()
     }
 
-    // ---------- Fingerprint (sirf fingerprint, face nahi) ----------
+    // ---------- Fingerprint (fingerprint only, not face) ----------
 
     private fun fingerprintAuthenticator(bm: BiometricManager): Int {
         val strong = BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -405,14 +447,19 @@ class MainActivity : Activity() {
     private fun legacyFingerprintAuth(title: String, onOk: () -> Unit) {
         val fm = getSystemService(FingerprintManager::class.java)
         if (fm == null || !fm.isHardwareDetected || !fm.hasEnrolledFingerprints()) {
-            toast("Fingerprint available nahi hai ya phone ki Settings mein setup nahi hai")
+            toast(
+                s(
+                    "Fingerprint is not available or not set up in device Settings",
+                    "फिंगरप्रिंट उपलब्ध नहीं है या फोन की सेटिंग्स में सेट नहीं है"
+                )
+            )
             return
         }
         val cancel = CancellationSignal()
         val dialog = AlertDialog.Builder(this)
             .setTitle(title)
-            .setMessage("Fingerprint sensor par ungli rakho")
-            .setNegativeButton("Cancel") { _, _ -> cancel.cancel() }
+            .setMessage(s("Place your finger on the fingerprint sensor", "फिंगरप्रिंट सेंसर पर अपनी उंगली रखें"))
+            .setNegativeButton(s("Cancel", "रद्द करें")) { _, _ -> cancel.cancel() }
             .create()
         dialog.setOnCancelListener { cancel.cancel() }
         dialog.show()
@@ -425,12 +472,12 @@ class MainActivity : Activity() {
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                 dialog.dismiss()
                 if (errorCode != FingerprintManager.FINGERPRINT_ERROR_CANCELED) {
-                    toast(errString?.toString() ?: "Fingerprint error")
+                    toast(errString?.toString() ?: s("Fingerprint error", "फिंगरप्रिंट त्रुटि"))
                 }
             }
 
             override fun onAuthenticationFailed() {
-                toast("Fingerprint match nahi hua, dobara try karo")
+                toast(s("Fingerprint did not match, try again", "फिंगरप्रिंट मेल नहीं खाया, पुनः प्रयास करें"))
             }
         }, null)
     }
@@ -441,20 +488,30 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) {
             authenticators = fingerprintAuthenticator(bm)
             if (authenticators == 0) {
-                toast("Fingerprint available nahi hai ya phone ki Settings mein setup nahi hai")
+                toast(
+                    s(
+                        "Fingerprint is not available or not set up in device Settings",
+                        "फिंगरप्रिंट उपलब्ध नहीं है या फोन की सेटिंग्स में सेट नहीं है"
+                    )
+                )
                 return
             }
         } else {
             @Suppress("DEPRECATION")
             if (bm.canAuthenticate() != BiometricManager.BIOMETRIC_SUCCESS) {
-                toast("Fingerprint available nahi hai ya phone ki Settings mein setup nahi hai")
+                toast(
+                    s(
+                        "Fingerprint is not available or not set up in device Settings",
+                        "फिंगरप्रिंट उपलब्ध नहीं है या फोन की सेटिंग्स में सेट नहीं है"
+                    )
+                )
                 return
             }
         }
         val exec = mainExecutor
         val builder = BiometricPrompt.Builder(this)
             .setTitle(title)
-            .setNegativeButton("Cancel", exec) { _, _ -> }
+            .setNegativeButton(s("Cancel", "रद्द करें"), exec) { _, _ -> }
         if (Build.VERSION.SDK_INT >= 30) {
             builder.setAllowedAuthenticators(authenticators)
         }
@@ -466,7 +523,7 @@ class MainActivity : Activity() {
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-                    toast(errString?.toString() ?: "Fingerprint error")
+                    toast(errString?.toString() ?: s("Fingerprint error", "फिंगरप्रिंट त्रुटि"))
                 }
             }
         )
@@ -474,7 +531,9 @@ class MainActivity : Activity() {
 
     private fun startSession(mins: Int) {
         if (!Policy.setCamera(this, true)) {
-            toast("Camera ON nahi hua: " + Policy.lastLine(this))
+            toast(
+                s("Failed to turn ON camera: ", "कैमरा चालू नहीं हो सका: ") + Policy.lastLine(this)
+            )
             render()
             return
         }
@@ -489,22 +548,24 @@ class MainActivity : Activity() {
 
     // ---------- Security question ----------
 
-    private val fixedQuestions = listOf(
-        "Aapke bachpan ke sabse achhe dost ka naam?",
-        "Aapke pehle school ka naam?",
-        "Aapka pehla phone kaunsa tha?",
-        "Aap kis sheher ya gaon mein paida hue?",
-        "Aapke pehle pet ka naam?",
-        "Aapka sabse pasandida khana kaunsa hai?",
-        "Aapki sabse pasandida film ya serial kaunsi hai?"
+    private class QuestionForm(
+        val spinner: Spinner,
+        val custom: EditText,
+        val answer: EditText,
+        val fixedList: List<String>
     )
 
-    private class QuestionForm(val spinner: Spinner, val custom: EditText, val answer: EditText)
-
     private fun addQuestionForm(parent: LinearLayout): QuestionForm {
-        parent.addView(tv("Security question (password reset ke liye)", 15f, bold = true))
-        parent.addView(tv("Aisa jawab rakho jo doosre guess na kar sakein.", 13f, color = colSubText()))
-        val items = fixedQuestions + "Apna question likho (custom)"
+        parent.addView(tv(s("Security Question (for password recovery)", "सुरक्षा प्रश्न (पासवर्ड रीसेट के लिए)"), 15f, bold = true))
+        parent.addView(
+            tv(
+                s("Choose an answer that others cannot easily guess.", "ऐसा उत्तर चुनें जिसका अनुमान अन्य लोग न लगा सकें।"),
+                13f,
+                color = colSubText()
+            )
+        )
+        val fixed = Lang.fixedQuestions(this)
+        val items = fixed + s("Write your own question (custom)", "अपना प्रश्न लिखें (कस्टम)")
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, items)
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         val spinner = Spinner(this).apply {
@@ -518,34 +579,34 @@ class MainActivity : Activity() {
                 topMargin = dp(8)
             }
         }
-        val custom = textEdit("Apna question yahan likho").apply {
+        val custom = textEdit(s("Enter your custom question", "अपना प्रश्न यहाँ लिखें")).apply {
             visibility = View.GONE
         }
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parentView: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                custom.visibility = if (pos == fixedQuestions.size) View.VISIBLE else View.GONE
+                custom.visibility = if (pos == fixed.size) View.VISIBLE else View.GONE
             }
 
             override fun onNothingSelected(parentView: AdapterView<*>?) {}
         }
-        val answer = textEdit("Jawab")
+        val answer = textEdit(s("Answer", "उत्तर"))
         parent.addView(spinner)
         parent.addView(custom)
         parent.addView(answer)
-        return QuestionForm(spinner, custom, answer)
+        return QuestionForm(spinner, custom, answer, fixed)
     }
 
     private fun readQuestionForm(f: QuestionForm): Pair<String, String>? {
-        val isCustom = f.spinner.selectedItemPosition == fixedQuestions.size
+        val isCustom = f.spinner.selectedItemPosition == f.fixedList.size
         val q = if (isCustom) f.custom.text.toString().trim()
-        else fixedQuestions[f.spinner.selectedItemPosition]
+        else f.fixedList[f.spinner.selectedItemPosition]
         val a = f.answer.text.toString().trim()
         if (q.length < 5) {
-            toast("Question kam se kam 5 akshar ka likho")
+            toast(s("Question must be at least 5 characters long", "प्रश्न कम से कम 5 अक्षरों का होना चाहिए"))
             return null
         }
         if (a.length < 3) {
-            toast("Jawab kam se kam 3 akshar ka rakho")
+            toast(s("Answer must be at least 3 characters long", "उत्तर कम से कम 3 अक्षरों का होना चाहिए"))
             return null
         }
         return Pair(q, a)
@@ -554,23 +615,23 @@ class MainActivity : Activity() {
     private fun passwordSetupScreen(title: String, withQuestion: Boolean) {
         val c = card()
         c.addView(tv(title, 17f, bold = true))
-        val p1 = edit("Naya password", true)
-        val p2 = edit("Password dobara", true)
+        val p1 = edit(s("New password", "नया पासवर्ड"), true)
+        val p2 = edit(s("Confirm password", "पासवर्ड की पुष्टि करें"), true)
         c.addView(p1)
         c.addView(p2)
         val form = if (withQuestion) {
             c.addView(tv("", 4f))
             addQuestionForm(c)
         } else null
-        c.addView(btn("Password save karo") {
+        c.addView(btn(s("Save Password", "पासवर्ड सहेजें")) {
             val a = p1.text.toString()
             val b = p2.text.toString()
             if (a.length < 4) {
-                toast("Kam se kam 4 akshar chahiye")
+                toast(s("Password must be at least 4 characters long", "पासवर्ड कम से कम 4 अक्षरों का होना चाहिए"))
                 return@btn
             }
             if (a != b) {
-                toast("Dono password alag hain")
+                toast(s("Passwords do not match", "दोनों पासवर्ड मेल नहीं खाते"))
                 return@btn
             }
             var qa: Pair<String, String>? = null
@@ -580,11 +641,11 @@ class MainActivity : Activity() {
             Policy.setPassword(this, a)
             if (qa != null) Policy.setQuestion(this, qa.first, qa.second)
             resetMode = false
-            toast("Password save ho gaya")
+            toast(s("Password saved", "पासवर्ड सहेजा गया"))
             render()
         })
         if (resetMode) {
-            c.addView(btn("Wapas", colSecondaryBg(), colSecondaryText()) {
+            c.addView(btn(s("Back", "वापस"), colSecondaryBg(), colSecondaryText()) {
                 resetMode = false
                 render()
             })
@@ -594,17 +655,17 @@ class MainActivity : Activity() {
 
     private fun questionScreen() {
         val c = card()
-        c.addView(tv("Security question set / badlo", 19f, bold = true))
+        c.addView(tv(s("Security Question", "सुरक्षा प्रश्न"), 19f, bold = true))
         val form = addQuestionForm(c)
-        c.addView(btn("Save karo") {
+        c.addView(btn(s("Save", "सहेजें")) {
             val qa = readQuestionForm(form) ?: return@btn
             Policy.setQuestion(this, qa.first, qa.second)
-            Policy.log(this, "Security question set/badla gaya")
+            Policy.log(this, s("Security question updated", "सुरक्षा प्रश्न अपडेट किया गया"))
             questionMode = false
-            toast("Security question save ho gaya")
+            toast(s("Security question saved", "सुरक्षा प्रश्न सहेजा गया"))
             render()
         })
-        c.addView(btn("Wapas", colSecondaryBg(), colSecondaryText()) {
+        c.addView(btn(s("Back", "वापस"), colSecondaryBg(), colSecondaryText()) {
             questionMode = false
             render()
         })
@@ -613,10 +674,19 @@ class MainActivity : Activity() {
 
     private fun forgotScreen() {
         val fpCard = card()
-        fpCard.addView(tv("Password reset", 19f, bold = true))
-        fpCard.addView(tv("Fingerprint ya security question, dono mein se kisi se reset kar sakte ho.", 13f, color = colSubText()))
-        fpCard.addView(btn("Fingerprint se reset") {
-            bioAuth("Password reset karne ke liye fingerprint scan karein") {
+        fpCard.addView(tv(s("Reset Password", "पासवर्ड रीसेट करें"), 19f, bold = true))
+        fpCard.addView(
+            tv(
+                s(
+                    "You can reset your password using your fingerprint or security question.",
+                    "आप फिंगरप्रिंट या सुरक्षा प्रश्न से अपना पासवर्ड रीसेट कर सकते हैं।"
+                ),
+                13f,
+                color = colSubText()
+            )
+        )
+        fpCard.addView(btn(s("Reset with Fingerprint", "फिंगरप्रिंट से रीसेट करें")) {
+            bioAuth(s("Scan fingerprint to reset password", "पासवर्ड रीसेट करने के लिए फिंगरप्रिंट स्कैन करें")) {
                 forgotMode = false
                 resetMode = true
                 render()
@@ -626,14 +696,18 @@ class MainActivity : Activity() {
 
         val qCard = card()
         if (Policy.hasQuestion(this)) {
-            qCard.addView(tv("Security question se reset", 16f, bold = true))
+            qCard.addView(tv(s("Reset with Security Question", "सुरक्षा प्रश्न से रीसेट करें"), 16f, bold = true))
             qCard.addView(tv(Policy.question(this), 16f))
-            val ans = textEdit("Jawab")
+            val ans = textEdit(s("Answer", "उत्तर"))
             qCard.addView(ans)
             val left = Policy.answerLockLeftMs(this)
             if (left > 0L) {
+                val initDur = Lang.formatDuration(this, left)
                 val lockTv = tv(
-                    "Bahut galat jawab ho gaye. ${Policy.formatDuration(left)} baad dobara try karo.",
+                    s(
+                        "Too many incorrect answers. Try again in $initDur.",
+                        "अधिक गलत उत्तर हो गए। कृपया $initDur बाद पुनः प्रयास करें।"
+                    ),
                     14f,
                     bold = true,
                     color = colDanger()
@@ -644,7 +718,11 @@ class MainActivity : Activity() {
                         if (!forgotMode) return
                         val rem = Policy.peekLockLeftMs(this@MainActivity)
                         if (rem > 0L) {
-                            lockTv.text = "Bahut galat jawab ho gaye. ${Policy.formatDuration(rem)} baad dobara try karo."
+                            val d = Lang.formatDuration(this@MainActivity, rem)
+                            lockTv.text = s(
+                                "Too many incorrect answers. Try again in $d.",
+                                "अधिक गलत उत्तर हो गए। कृपया $d बाद पुनः प्रयास करें।"
+                            )
                             uiHandler.postDelayed(this, 1000L)
                         } else {
                             Policy.answerLockLeftMs(this@MainActivity)
@@ -655,32 +733,45 @@ class MainActivity : Activity() {
                 lockTickRunnable = ticker
                 uiHandler.postDelayed(ticker, 1000L)
             }
-            qCard.addView(btn("Jawab check karo") {
+            qCard.addView(btn(s("Verify Answer", "उत्तर जांचें")) {
                 val lockLeft = Policy.answerLockLeftMs(this)
                 if (lockLeft > 0L) {
-                    toast("${Policy.formatDuration(lockLeft)} baad try karo")
+                    val d = Lang.formatDuration(this, lockLeft)
+                    toast(s("Try again in $d", "$d बाद पुनः प्रयास करें"))
                     render()
                     return@btn
                 }
                 if (Policy.checkAnswer(this, ans.text.toString())) {
-                    Policy.log(this, "Security question se reset")
+                    Policy.log(this, s("Password reset via security question", "सुरक्षा प्रश्न से पासवर्ड रीसेट"))
                     forgotMode = false
                     resetMode = true
                     render()
                 } else {
                     val newLock = Policy.answerLockLeftMs(this)
-                    toast(
-                        if (newLock > 0L) "Galat jawab. ${Policy.formatDuration(newLock)} baad try karo"
-                        else "Galat jawab. ${Policy.answerTriesLeft(this)} koshish baaki"
-                    )
+                    if (newLock > 0L) {
+                        val d = Lang.formatDuration(this, newLock)
+                        toast(s("Incorrect answer. Try again in $d", "गलत उत्तर। $d बाद पुनः प्रयास करें"))
+                    } else {
+                        val tries = Policy.answerTriesLeft(this)
+                        toast(s("Incorrect answer. $tries attempts left", "गलत उत्तर। $tries प्रयास शेष"))
+                    }
                     render()
                 }
             })
         } else {
-            qCard.addView(tv("Security question abhi set nahi hai.", 15f, bold = true))
-            qCard.addView(tv("Password yaad ho to upar 3-dot (\u22EE) menu se set kar lo.", 13f, color = colSubText()))
+            qCard.addView(tv(s("Security question is not set.", "सुरक्षा प्रश्न अभी सेट नहीं है।"), 15f, bold = true))
+            qCard.addView(
+                tv(
+                    s(
+                        "If you remember your password, set it from the top-right (\u22EE) menu.",
+                        "यदि आपको पासवर्ड याद है, तो ऊपर दाईं ओर (\u22EE) मेनू से सेट करें।"
+                    ),
+                    13f,
+                    color = colSubText()
+                )
+            )
         }
-        qCard.addView(btn("Wapas", colSecondaryBg(), colSecondaryText()) {
+        qCard.addView(btn(s("Back", "वापस"), colSecondaryBg(), colSecondaryText()) {
             forgotMode = false
             render()
         })
@@ -692,7 +783,7 @@ class MainActivity : Activity() {
     private fun copyText(text: String) {
         val cm = getSystemService(ClipboardManager::class.java)
         cm.setPrimaryClip(ClipData.newPlainText("cmd", text))
-        toast("Copy ho gaya")
+        toast(s("Copied to clipboard", "क्लिपबोर्ड पर कॉपी हो गया"))
     }
 
     private fun cmd(parent: LinearLayout, text: String) {
@@ -711,7 +802,7 @@ class MainActivity : Activity() {
                 topMargin = dp(6)
             }
         })
-        parent.addView(btn("Copy", colSecondaryBg(), colSecondaryText()) { copyText(text) })
+        parent.addView(btn(s("Copy", "कॉपी करें"), colSecondaryBg(), colSecondaryText()) { copyText(text) })
     }
 
     private fun openTermux() {
@@ -726,7 +817,7 @@ class MainActivity : Activity() {
                     )
                 )
             } catch (e2: Exception) {
-                toast("Play Store mein 'Termux' search karo")
+                toast(s("Search for 'Termux' on Play Store", "प्ले स्टोर में 'Termux' खोजें"))
             }
         }
     }
@@ -735,93 +826,167 @@ class MainActivity : Activity() {
         try {
             startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
         } catch (e: Exception) {
-            toast("Settings \u2192 About phone \u2192 Build number 7 baar tap karo")
+            toast(
+                s(
+                    "Go to Settings \u2192 About phone \u2192 tap Build number 7 times",
+                    "सेटिंग्स \u2192 अबाउट फोन \u2192 बिल्ड नंबर पर 7 बार टैप करें"
+                )
+            )
         }
     }
 
     private fun guideScreen(optional: Boolean) {
         val c = card()
         if (optional) {
-            c.addView(tv(
-                "Device Owner setup (optional). Android 8/9 mein Device Admin se bhi camera lock chalta hai. " +
-                "Device Owner banane par app uninstall nahi ho sakti aur lock zyada pakka rehta hai.",
-                14f
-            ))
-            c.addView(btn("Guide band karo", colSecondaryBg(), colSecondaryText()) {
+            c.addView(
+                tv(
+                    s(
+                        "Device Owner setup (optional). On Android 8/9, Device Admin is sufficient. Setting Device Owner prevents uninstallation and provides stronger lock protection.",
+                        "डिवाइस ओनर सेटअप (वैकल्पिक)। Android 8/9 में डिवाइस एडमिन पर्याप्त है। डिवाइस ओनर सेट करने से ऐप अनइंस्टॉल नहीं होगा और सुरक्षा अधिक मजबूत होगी।"
+                    ),
+                    14f
+                )
+            )
+            c.addView(btn(s("Close Guide", "गाइड बंद करें"), colSecondaryBg(), colSecondaryText()) {
                 showGuide = false
                 render()
             })
         } else {
-            c.addView(tv(
-                "\u26A0 Setup poora nahi hua, isliye abhi Camera lock kaam NAHI karega. " +
-                "Android 10 se 16 sab par CamLock ko Device Owner banana zaruri hai (ADB se, sirf ek baar).",
-                15f,
-                bold = true,
-                color = colWarn()
-            ))
+            c.addView(
+                tv(
+                    s(
+                        "\u26A0 Setup is incomplete. Camera lock will not work until CamLock is set as Device Owner (one-time ADB setup required on Android 10–16).",
+                        "\u26A0 सेटअप अधूरा है। Android 10–16 पर कैमरा लॉक काम करने के लिए CamLock को एक बार ADB से डिवाइस ओनर बनाना आवश्यक है।"
+                    ),
+                    15f,
+                    bold = true,
+                    color = colWarn()
+                )
+            )
         }
-        c.addView(tv("Setup guide", 19f, bold = true))
-        c.addView(tv("Setup poora hote hi ye guide apne aap hat jayega.", 13f, color = colSubText()))
-
-        c.addView(tv("Step 1: Phone se saare accounts hatao", 16f, bold = true))
-        c.addView(tv(
-            "Settings \u2192 Accounts (ya Passwords & accounts) \u2192 har account (Google, Samsung, Mi, jo bhi ho) \u2192 Remove account.\n" +
-            "Dual apps / Second space / Work profile / extra user ho to wo bhi hatao.\n" +
-            "Device owner tabhi set hota hai jab phone mein koi account na ho. Setup ke baad accounts wapas jod sakte ho.",
-            13f,
-            color = colSubText()
-        ))
-
-        if (Build.VERSION.SDK_INT >= 30) {
-            c.addView(tv("Step 2: Termux download karo", 16f, bold = true))
-            c.addView(btn("Termux kholo (Play Store)", colSecondaryBg(), colSecondaryText()) { openTermux() })
-            c.addView(tv("Play Store wala Termux na chale to F-Droid ya GitHub (termux/termux-app) se download karo.", 12f, color = colSubText()))
-
-            c.addView(tv("Step 3: Wireless debugging ON karo", 16f, bold = true))
-            c.addView(tv("Settings \u2192 About phone \u2192 Build number 7 baar tap. Phir Developer options \u2192 Wireless debugging ON. Wi-Fi se connected rehna zaroori hai.", 13f, color = colSubText()))
-            c.addView(btn("Developer options kholo", colSecondaryBg(), colSecondaryText()) { openDevOptions() })
-
-            c.addView(tv("Step 4: Termux mein ADB tool install karo", 16f, bold = true))
-            cmd(c, "pkg update -y && pkg install -y android-tools")
-
-            c.addView(tv("Step 5: Pair karo", 16f, bold = true))
-            c.addView(tv("Wireless debugging \u2192 \"Pair device with pairing code\" dabao. Termux ko split-screen ya popup mein khol kar chalao:", 13f, color = colSubText()))
-            cmd(c, "adb pair localhost:PAIR_PORT")
-
-            c.addView(tv("Step 6: Connect karo", 16f, bold = true))
-            c.addView(tv("Wireless debugging ki main screen par \"IP address & Port\" wale port se connect karo:", 13f, color = colSubText()))
-            cmd(c, "adb connect localhost:CONNECT_PORT")
-
-            c.addView(tv("Step 7: CamLock ko Device Owner banao", 16f, bold = true))
-            cmd(c, "adb shell dpm set-device-owner $packageName/.AdminReceiver")
-        } else {
-            c.addView(tv("Step 2: PC se ADB chalao (Android 10 ya usse purana)", 16f, bold = true))
-            c.addView(tv(
-                "Android 10 ya usse purane mein Wireless debugging nahi hota. USB debugging ON karke PC se chalao:",
+        c.addView(tv(s("Setup Guide", "सेटअप गाइड"), 19f, bold = true))
+        c.addView(
+            tv(
+                s("This guide disappears automatically once setup is complete.", "सेटअप पूरा होते ही यह गाइड अपने आप हट जाएगी।"),
                 13f,
                 color = colSubText()
-            ))
-            c.addView(btn("Developer options kholo", colSecondaryBg(), colSecondaryText()) { openDevOptions() })
+            )
+        )
+
+        c.addView(tv(s("Step 1: Remove all accounts from the device", "चरण 1: फोन से सभी खाते हटाएं"), 16f, bold = true))
+        c.addView(
+            tv(
+                s(
+                    "Go to Settings \u2192 Accounts and remove every account temporarily. Also remove any Dual Apps, Second Space, or Work Profile. You can sign back in after setup.",
+                    "सेटिंग्स \u2192 खाते में जाकर सभी खाते अस्थायी रूप से हटा दें। साथ ही डुअल ऐप्स, सेकंड स्पेस या वर्क प्रोफाइल भी हटा दें। सेटअप के बाद आप फिर से लॉगिन कर सकते हैं।"
+                ),
+                13f,
+                color = colSubText()
+            )
+        )
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            c.addView(tv(s("Step 2: Install Termux", "चरण 2: Termux इंस्टॉल करें"), 16f, bold = true))
+            c.addView(btn(s("Open Termux (Play Store)", "Termux खोलें (प्ले स्टोर)"), colSecondaryBg(), colSecondaryText()) { openTermux() })
+            c.addView(
+                tv(
+                    s(
+                        "If Play Store Termux does not work, download it from F-Droid or GitHub (termux/termux-app).",
+                        "यदि प्ले स्टोर वाला Termux काम न करे, तो इसे F-Droid या GitHub (termux/termux-app) से डाउनलोड करें।"
+                    ),
+                    12f,
+                    color = colSubText()
+                )
+            )
+
+            c.addView(tv(s("Step 3: Enable Wireless Debugging", "चरण 3: वायरलेस डिबगिंग चालू करें"), 16f, bold = true))
+            c.addView(
+                tv(
+                    s(
+                        "Settings \u2192 About phone \u2192 tap Build number 7 times. Then open Developer options \u2192 enable Wireless debugging (Wi-Fi required).",
+                        "सेटिंग्स \u2192 अबाउट फोन \u2192 बिल्ड नंबर पर 7 बार टैप करें। फिर डेवलपर विकल्प में जाकर वायरलेस डिबगिंग चालू करें (वाई-फाई आवश्यक है)।"
+                    ),
+                    13f,
+                    color = colSubText()
+                )
+            )
+            c.addView(btn(s("Open Developer Options", "डेवलपर विकल्प खोलें"), colSecondaryBg(), colSecondaryText()) { openDevOptions() })
+
+            c.addView(tv(s("Step 4: Install ADB tools in Termux", "चरण 4: Termux में ADB टूल इंस्टॉल करें"), 16f, bold = true))
+            cmd(c, "pkg update -y && pkg install -y android-tools")
+
+            c.addView(tv(s("Step 5: Pair device", "चरण 5: डिवाइस पेयर करें"), 16f, bold = true))
+            c.addView(
+                tv(
+                    s(
+                        "Tap 'Pair device with pairing code' in Wireless debugging. Open Termux in split-screen and run:",
+                        "वायरलेस डिबगिंग में 'Pair device with pairing code' पर टैप करें। स्प्लिट-स्क्रीन में Termux खोलकर यह चलाएं:"
+                    ),
+                    13f,
+                    color = colSubText()
+                )
+            )
+            cmd(c, "adb pair localhost:PAIR_PORT")
+
+            c.addView(tv(s("Step 6: Connect ADB", "चरण 6: ADB कनेक्ट करें"), 16f, bold = true))
+            c.addView(
+                tv(
+                    s(
+                        "Connect using the port shown under 'IP address & Port' on the main Wireless debugging screen:",
+                        "वायरलेस डिबगिंग की मुख्य स्क्रीन पर 'IP address & Port' में दिखने वाले पोर्ट से कनेक्ट करें:"
+                    ),
+                    13f,
+                    color = colSubText()
+                )
+            )
+            cmd(c, "adb connect localhost:CONNECT_PORT")
+
+            c.addView(tv(s("Step 7: Set CamLock as Device Owner", "चरण 7: CamLock को डिवाइस ओनर बनाएं"), 16f, bold = true))
+            cmd(c, "adb shell dpm set-device-owner $packageName/.AdminReceiver")
+        } else {
+            c.addView(tv(s("Step 2: Run ADB from PC (Android 10 or older)", "चरण 2: पीसी से ADB चलाएं (Android 10 या पुराना)"), 16f, bold = true))
+            c.addView(
+                tv(
+                    s(
+                        "Enable USB debugging in Developer options, connect your phone to a PC, and run:",
+                        "डेवलपर विकल्प में USB डिबगिंग चालू करें, फोन को पीसी से जोड़ें और यह कमांड चलाएं:"
+                    ),
+                    13f,
+                    color = colSubText()
+                )
+            )
+            c.addView(btn(s("Open Developer Options", "डेवलपर विकल्प खोलें"), colSecondaryBg(), colSecondaryText()) { openDevOptions() })
             cmd(c, "adb shell dpm set-device-owner $packageName/.AdminReceiver")
         }
 
-        c.addView(tv("Aakhri step: Setup verify karo", 16f, bold = true))
-        c.addView(btn("Setup check karo") {
+        c.addView(tv(s("Final step: Verify setup", "अंतिम चरण: सेटअप सत्यापित करें"), 16f, bold = true))
+        c.addView(btn(s("Verify Setup", "सेटअप जांचें")) {
             val isNowOwner = Policy.isOwner(this)
             if (isNowOwner) Policy.releaseTimeLock(this)
-            toast(if (isNowOwner) "Setup poora ho gaya" else "Abhi setup poora nahi hua")
+            toast(
+                if (isNowOwner) s("Setup completed successfully", "सेटअप सफलतापूर्वक पूरा हो गया")
+                else s("Setup is not complete yet", "सेटअप अभी पूरा नहीं हुआ है")
+            )
             render()
         })
 
-        c.addView(tv("Agar error aaye:", 15f, bold = true))
-        c.addView(tv(
-            "\u2022 \"already some accounts\" \u2192 koi account bacha hai, hatao.\n" +
-            "\u2022 \"already several users\" \u2192 second space / dual apps / work profile hatao.\n" +
-            "\u2022 Xiaomi/Redmi/Poco par \"MANAGE_DEVICE_ADMINS\" aaye to \"USB debugging (Security settings)\" ON karo.\n" +
-            "\u2022 \"adb: command not found\" \u2192 Step 4 dobara chalao.",
-            12f,
-            color = colSubText()
-        ))
+        c.addView(tv(s("Troubleshooting:", "समस्या निवारण:"), 15f, bold = true))
+        c.addView(
+            tv(
+                s(
+                    "\u2022 \"already some accounts\" \u2192 Remove all remaining accounts.\n" +
+                    "\u2022 \"already several users\" \u2192 Remove Second Space, Dual Apps, or Work Profile.\n" +
+                    "\u2022 \"MANAGE_DEVICE_ADMINS\" on Xiaomi/Redmi/Poco \u2192 Enable 'USB debugging (Security settings)'.\n" +
+                    "\u2022 \"adb: command not found\" \u2192 Re-run Step 4.",
+                    "\u2022 \"already some accounts\" \u2192 बचे हुए सभी खाते हटाएं।\n" +
+                    "\u2022 \"already several users\" \u2192 सेकंड स्पेस, डुअल ऐप्स या वर्क प्रोफाइल हटाएं।\n" +
+                    "\u2022 Xiaomi/Redmi/Poco पर \"MANAGE_DEVICE_ADMINS\" \u2192 'USB debugging (Security settings)' चालू करें।\n" +
+                    "\u2022 \"adb: command not found\" \u2192 चरण 4 फिर से चलाएं।"
+                ),
+                12f,
+                color = colSubText()
+            )
+        )
         root.addView(c)
     }
 
@@ -837,10 +1002,8 @@ class MainActivity : Activity() {
             setBackgroundColor(colBg())
         }
 
-        // Fixed clean Top Header Bar with 3-dot menu on right corner
         outer.addView(buildTopBar())
 
-        // Hairline divider under header
         outer.addView(View(this).apply {
             setBackgroundColor(colBorder())
             layoutParams = LinearLayout.LayoutParams(
@@ -871,7 +1034,7 @@ class MainActivity : Activity() {
         val owner = Policy.isOwner(this)
         val adminEnough = Build.VERSION.SDK_INT < 29
 
-        // 1) Setup guide: Android 10+ par zaruri, Android 8/9 par sirf optional
+        // 1) Setup guide
         if (!owner && (!adminEnough || showGuide)) {
             guideScreen(optional = adminEnough)
             return
@@ -880,15 +1043,24 @@ class MainActivity : Activity() {
         // 1b) Android 8/9: Device Admin permission
         if (!Policy.isAdmin(this)) {
             val c = card()
-            c.addView(tv("Camera lock karne ke liye Device Admin permission chahiye.", 15f, bold = true))
-            c.addView(btn("Device Admin Activate Karo") {
+            c.addView(
+                tv(
+                    s("Device Admin permission is required to lock the camera.", "कैमरा लॉक करने के लिए डिवाइस एडमिन अनुमति आवश्यक है।"),
+                    15f,
+                    bold = true
+                )
+            )
+            c.addView(btn(s("Activate Device Admin", "डिवाइस एडमिन सक्रिय करें")) {
                 val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
                     putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, Policy.admin(this@MainActivity))
-                    putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Camera lock/unlock karne ke liye zaruri hai")
+                    putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        s("Required to lock and unlock the camera", "कैमरा लॉक और अनलॉक करने के लिए आवश्यक")
+                    )
                 }
                 startActivity(intent)
             })
-            c.addView(btn("Device Owner setup guide (optional)", colSecondaryBg(), colSecondaryText()) {
+            c.addView(btn(s("Device Owner Setup Guide (Optional)", "डिवाइस ओनर सेटअप गाइड (वैकल्पिक)"), colSecondaryBg(), colSecondaryText()) {
                 showGuide = true
                 render()
             })
@@ -898,12 +1070,15 @@ class MainActivity : Activity() {
 
         // 2) Password setup / reset / forgot / security question screens
         if (resetMode) {
-            passwordSetupScreen("Verify ho gaya. Naya password set karo.", false)
+            passwordSetupScreen(s("Verified. Set a new password.", "सत्यापित। नया पासवर्ड सेट करें।"), false)
             return
         }
         if (!Policy.hasPassword(this)) {
             Policy.setCamera(this, false)
-            passwordSetupScreen("Pehle CamLock password banayein (kam se kam 4 akshar).", true)
+            passwordSetupScreen(
+                s("Create a CamLock password first (minimum 4 characters).", "पहले CamLock पासवर्ड बनाएं (कम से कम 4 अक्षर)।"),
+                true
+            )
             return
         }
         if (forgotMode) {
@@ -915,13 +1090,14 @@ class MainActivity : Activity() {
             return
         }
 
-        // 3) Main screen — Clean, Optimized Card Layout
+        // 3) Main screen — Clean Card Layout
         val on = Policy.isOn(this)
 
-        // Card 1: Status + Live Timers
+        // Card 1: Status + Live Timers (no extra info subtitle line)
         val statusCard = card()
         statusCard.addView(tv(
-            if (on) "Camera: ON (Khula hai)" else "Camera: OFF (Blocked)",
+            if (on) s("Camera: ON", "कैमरा: चालू")
+            else s("Camera: OFF (Blocked)", "कैमरा: बंद (लॉक्ड)"),
             20f,
             bold = true,
             color = if (on) colWarn() else colSafe()
@@ -929,8 +1105,9 @@ class MainActivity : Activity() {
 
         val camLeft = if (on) Policy.cameraSessionLeftMs(this) else 0L
         val camTimerTv = if (on && camLeft > 0L) {
+            val d = Lang.formatDuration(this, camLeft)
             tv(
-                "Auto OFF timer: ${Policy.formatDuration(camLeft)} baaki",
+                s("Auto OFF timer: $d remaining", "ऑटो बंद टाइमर: $d शेष"),
                 15f,
                 bold = true,
                 color = colText()
@@ -939,26 +1116,26 @@ class MainActivity : Activity() {
 
         val activeLock = Policy.peekLockLeftMs(this)
         val lockTv = if (activeLock > 0L) {
+            val d = Lang.formatDuration(this, activeLock)
             tv(
-                "Security Lockout: ${Policy.formatDuration(activeLock)} baaki",
+                s("Security Lockout: $d remaining", "सुरक्षा लॉकआउट: $d शेष"),
                 14f,
                 bold = true,
                 color = colDanger()
             ).also { statusCard.addView(it) }
         } else null
 
-        statusCard.addView(tv(
-            "Internal monotonic timer \u2022 Power off par auto-lock \u2022 Date/Time free",
-            12f,
-            color = colSubText()
-        ))
-
         if (!Policy.hasQuestion(this)) {
-            statusCard.addView(tv(
-                "Tip: Security question set nahi hai — upar 3-dot (\u22EE) menu se set kar lein.",
-                12f,
-                color = colWarn()
-            ))
+            statusCard.addView(
+                tv(
+                    s(
+                        "Tip: Set a security question from the top-right (\u22EE) menu.",
+                        "सुझाव: ऊपर दाईं ओर (\u22EE) मेनू से सुरक्षा प्रश्न सेट करें।"
+                    ),
+                    12f,
+                    color = colWarn()
+                )
+            )
         }
         root.addView(statusCard)
 
@@ -969,7 +1146,8 @@ class MainActivity : Activity() {
                     if (camTimerTv != null) {
                         val remCam = Policy.cameraSessionLeftMs(this@MainActivity)
                         if (remCam > 0L && Policy.isOn(this@MainActivity)) {
-                            camTimerTv.text = "Auto OFF timer: ${Policy.formatDuration(remCam)} baaki"
+                            val d = Lang.formatDuration(this@MainActivity, remCam)
+                            camTimerTv.text = s("Auto OFF timer: $d remaining", "ऑटो बंद टाइमर: $d शेष")
                             keepRunning = true
                         } else {
                             render()
@@ -979,7 +1157,8 @@ class MainActivity : Activity() {
                     if (lockTv != null) {
                         val remLock = Policy.peekLockLeftMs(this@MainActivity)
                         if (remLock > 0L) {
-                            lockTv.text = "Security Lockout: ${Policy.formatDuration(remLock)} baaki"
+                            val d = Lang.formatDuration(this@MainActivity, remLock)
+                            lockTv.text = s("Security Lockout: $d remaining", "सुरक्षा लॉकआउट: $d शेष")
                             keepRunning = true
                         } else {
                             Policy.answerLockLeftMs(this@MainActivity)
@@ -998,15 +1177,15 @@ class MainActivity : Activity() {
 
         // Card 2: Camera Controls
         val ctrlCard = card()
-        ctrlCard.addView(tv("Camera Control", 16f, bold = true))
+        ctrlCard.addView(tv(s("Camera Control", "कैमरा नियंत्रण"), 16f, bold = true))
 
-        val pw = edit("Password", true)
-        val mins = edit("Kitne minute kholna hai (1 se 240)", false)
+        val pw = edit(s("Password", "पासवर्ड"), true)
+        val mins = edit(s("Duration in minutes (1 to 240)", "समय मिनट में (1 से 240)"), false)
         mins.setText("5")
         ctrlCard.addView(pw)
         ctrlCard.addView(mins)
 
-        // Quick preset minute chips (1-tap selection)
+        // Quick preset minute chips: 1m, 2m, 3m, 5m, 15m, 30m
         val chipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -1016,18 +1195,19 @@ class MainActivity : Activity() {
                 topMargin = dp(8)
             }
         }
-        val presets = listOf(2, 5, 15, 30)
+        val presets = listOf(1, 2, 3, 5, 15, 30)
         presets.forEachIndexed { idx, mVal ->
             val chip = TextView(this).apply {
-                text = "${mVal}m"
-                textSize = 13f
+                text = s("${mVal}m", "${mVal} मि")
+                textSize = 12.5f
+                isSingleLine = true
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(colSecondaryText())
                 gravity = Gravity.CENTER
                 background = roundedBg(colSecondaryBg(), 8, colBorder(), 1)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(4), dp(8), dp(4), dp(8))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx < presets.size - 1) rightMargin = dp(6)
+                    if (idx < presets.size - 1) rightMargin = dp(5)
                 }
                 setOnClickListener { mins.setText(mVal.toString()) }
             }
@@ -1037,23 +1217,23 @@ class MainActivity : Activity() {
 
         fun minutes() = (mins.text.toString().toIntOrNull() ?: 5).coerceIn(1, 240)
 
-        ctrlCard.addView(btn("Camera ON karo (Password)", colPrimary(), Color.WHITE) {
+        ctrlCard.addView(btn(s("Turn Camera ON (Password)", "कैमरा चालू करें (पासवर्ड)"), colPrimary(), Color.WHITE) {
             if (!Policy.check(this, pw.text.toString())) {
-                toast("Galat password")
+                toast(s("Incorrect password", "गलत पासवर्ड"))
                 return@btn
             }
             pw.setText("")
             startSession(minutes())
         })
 
-        ctrlCard.addView(btn("Camera ON karo (Fingerprint)", colSecondaryBg(), colSecondaryText()) {
+        ctrlCard.addView(btn(s("Turn Camera ON (Fingerprint)", "कैमरा चालू करें (फिंगरप्रिंट)"), colSecondaryBg(), colSecondaryText()) {
             val m = minutes()
-            bioAuth("Camera kholne ke liye fingerprint scan karein") { startSession(m) }
+            bioAuth(s("Scan fingerprint to turn ON camera", "कैमरा चालू करने के लिए फिंगरप्रिंट स्कैन करें")) { startSession(m) }
         })
 
         ctrlCard.addView(
             btn(
-                "Camera Abhi OFF karo",
+                s("Turn Camera OFF Now", "कैमरा अभी बंद करें"),
                 if (on) colDanger() else colInputBg(),
                 if (on) Color.WHITE else colText(),
                 if (on) null else colBorder()
@@ -1076,11 +1256,11 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        histHeader.addView(tv("Activity History", 16f, bold = true).apply {
+        histHeader.addView(tv(s("Activity History", "गतिविधि इतिहास"), 16f, bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         histHeader.addView(TextView(this).apply {
-            text = "Clear"
+            text = s("Clear", "साफ करें")
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(colDanger())
@@ -1088,13 +1268,13 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(6), dp(12), dp(6))
             setOnClickListener {
                 Policy.clearLog(this@MainActivity)
-                toast("History clear ho gayi")
+                toast(s("History cleared", "इतिहास साफ हो गया"))
                 render()
             }
         })
         histCard.addView(histHeader)
         histCard.addView(tv(
-            Policy.logText(this).ifBlank { "Abhi koi history nahi hai" },
+            Policy.logText(this).ifBlank { s("No activity yet", "अभी कोई गतिविधि नहीं है") },
             12.5f,
             color = colSubText()
         ).apply {

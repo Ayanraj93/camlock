@@ -43,7 +43,6 @@ class LockoutService : Service() {
 
     private val screenOnReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            // Screen wake hote hi monotonic timer se turant refresh karo
             val rem = Policy.answerLockLeftMs(this@LockoutService)
             if (rem <= 0L) {
                 finish()
@@ -56,7 +55,6 @@ class LockoutService : Service() {
     private val ticker = object : Runnable {
         override fun run() {
             tickCount++
-            // Har 15 second mein disk par checkpoint save karo; baaki seconds mein sirf monotonic read
             val rem = if (tickCount % 15 == 0) {
                 Policy.answerLockLeftMs(this@LockoutService)
             } else {
@@ -108,7 +106,11 @@ class LockoutService : Service() {
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Security lockout timer", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(
+                CHANNEL_ID,
+                Lang.t(this, "Security lockout timer", "सुरक्षा लॉकआउट टाइमर"),
+                NotificationManager.IMPORTANCE_LOW
+            )
         )
     }
 
@@ -116,10 +118,13 @@ class LockoutService : Service() {
         val open = PendingIntent.getActivity(
             this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
+        val timeText = Lang.formatDuration(this, remMs)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-            .setContentTitle("CamLock: Security Lockout")
-            .setContentText("Baaki samay: ${Policy.formatDuration(remMs)}")
+            .setContentTitle(Lang.t(this, "CamLock: Security Lockout", "CamLock: सुरक्षा लॉकआउट"))
+            .setContentText(
+                Lang.t(this, "Time remaining: $timeText", "शेष समय: $timeText")
+            )
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)

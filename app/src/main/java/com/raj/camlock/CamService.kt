@@ -33,11 +33,11 @@ class CamService : Service() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    Policy.log(c, "Screen off -> auto OFF")
+                    Policy.log(c, Lang.t(c, "Screen off -> Auto OFF", "स्क्रीन ऑफ -> अपने आप बंद"))
                     finish()
                 }
                 Intent.ACTION_SHUTDOWN -> {
-                    Policy.log(c, "Power off -> auto OFF")
+                    Policy.log(c, Lang.t(c, "Power off -> Auto OFF", "पावर ऑफ -> अपने आप बंद"))
                     finish()
                 }
             }
@@ -48,7 +48,10 @@ class CamService : Service() {
         override fun run() {
             val rem = endElapsed - SystemClock.elapsedRealtime()
             if (rem <= 0L) {
-                Policy.log(this@CamService, "Timer khatam -> auto OFF")
+                Policy.log(
+                    this@CamService,
+                    Lang.t(this@CamService, "Timer ended -> Auto OFF", "टाइमर पूरा -> अपने आप बंद")
+                )
                 finish()
                 return
             }
@@ -99,7 +102,11 @@ class CamService : Service() {
     private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Camera session", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(
+                CHANNEL_ID,
+                Lang.t(this, "Camera session", "कैमरा सेशन"),
+                NotificationManager.IMPORTANCE_LOW
+            )
         )
     }
 
@@ -114,13 +121,20 @@ class CamService : Service() {
         )
         val action = Notification.Action.Builder(
             Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
-            "Abhi OFF", stop
+            Lang.t(this, "Turn OFF", "अभी बंद करें"), stop
         ).build()
 
+        val timeText = Lang.formatDuration(this, remMs)
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("Camera ON hai")
-            .setContentText("Auto OFF mein baaki: ${Policy.formatDuration(remMs)}")
+            .setContentTitle(Lang.t(this, "Camera is ON", "कैमरा चालू है"))
+            .setContentText(
+                Lang.t(
+                    this,
+                    "Auto OFF in: $timeText",
+                    "अपने आप बंद होने में: $timeText"
+                )
+            )
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)
@@ -153,7 +167,6 @@ class CamService : Service() {
             registered = false
         }
         Policy.clearCameraSession(this)
-        // Service kisi bhi wajah se band ho, camera band hi rahe
         if (Policy.isOn(this)) Policy.setCamera(this, false)
         super.onDestroy()
     }

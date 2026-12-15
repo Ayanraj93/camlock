@@ -10,13 +10,17 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_SHUTDOWN,
             "android.intent.action.QUICKBOOT_POWEROFF",
             "com.htc.intent.action.QUICKBOOT_POWEROFF" -> {
-                // Power off hote hi camera auto-lock karo + lockout timer save karo
-                Policy.lockCameraOnPowerEvent(context, "Power off -> auto OFF")
+                Policy.lockCameraOnPowerEvent(
+                    context,
+                    Lang.t(context, "Power off -> Auto OFF", "पावर ऑफ -> अपने आप बंद")
+                )
                 Policy.checkpointLockout(context)
             }
             else -> {
-                // Phone ON (boot) hone par: camera locked rahe, Date/Time free rahe, lockout resume ho
-                Policy.lockCameraOnPowerEvent(context, "Phone restart -> auto OFF")
+                Policy.lockCameraOnPowerEvent(
+                    context,
+                    Lang.t(context, "Device restarted -> Auto OFF", "फोन रीस्टार्ट -> अपने आप बंद")
+                )
                 Policy.releaseTimeLock(context)
                 Policy.onBootLockout(context)
             }
