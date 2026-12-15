@@ -38,11 +38,76 @@ object Policy {
         }
         return try {
             dpm(c).setCameraDisabled(admin(c), !enabled)
+            if (!enabled) clearCameraSession(c)
             log(c, if (enabled) "Camera ON" else "Camera OFF")
             true
         } catch (e: Throwable) {
             log(c, "Error: ${e.message}")
             false
+        }
+    }
+
+    // Power off ya restart hone par camera auto-lock karo (sirf ON tha to history mein log karo)
+    fun lockCameraOnPowerEvent(c: Context, reason: String) {
+        clearCameraSession(c)
+        if (!isAdmin(c)) return
+        val wasOn = isOn(c)
+        try {
+            dpm(c).setCameraDisabled(admin(c), true)
+            if (wasOn) {
+                log(c, reason)
+            }
+        } catch (e: Throwable) {
+            log(c, "Error: ${e.message}")
+        }
+    }
+
+    // ---------- Camera ON monotonic session timer ----------
+    fun startCameraSession(c: Context, durationMs: Long) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        prefs(c).edit()
+            .putLong("cam_start_elapsed", nowElapsed)
+            .putLong("cam_end_elapsed", nowElapsed + durationMs.coerceAtLeast(1000L))
+            .putInt("cam_boot", bootCount(c))
+            .commit()
+    }
+
+    fun clearCameraSession(c: Context) {
+        prefs(c).edit()
+            .remove("cam_start_elapsed")
+            .remove("cam_end_elapsed")
+            .remove("cam_boot")
+            .commit()
+    }
+
+    // Camera ON session ka bacha hua monotonic samay (0 = session nahi hai / khatam / reboot hua)
+    fun cameraSessionLeftMs(c: Context): Long {
+        val p = prefs(c)
+        val endElapsed = p.getLong("cam_end_elapsed", 0L)
+        if (endElapsed <= 0L) return 0L
+        val startElapsed = p.getLong("cam_start_elapsed", 0L)
+        val savedBoot = p.getInt("cam_boot", -1)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowBoot = bootCount(c)
+        val rebooted = (savedBoot != -1 && nowBoot != -1 && nowBoot != savedBoot) ||
+            (nowElapsed < startElapsed)
+        if (rebooted) {
+            lockCameraOnPowerEvent(c, "Phone restart -> auto OFF")
+            return 0L
+        }
+        val rem = endElapsed - nowElapsed
+        if (rem <= 0L) {
+            lockCameraOnPowerEvent(c, "Timer khatam -> auto OFF")
+            return 0L
+        }
+        return rem
+    }
+
+    // App khulne par verify karo: agar reboot hua tha ya timer khatam ho chuka hai to camera lock rahe
+    fun verifyCameraSession(c: Context) {
+        val rem = cameraSessionLeftMs(c)
+        if (rem <= 0L && isOn(c)) {
+            lockCameraOnPowerEvent(c, "Auto OFF (session khatam / restart)")
         }
     }
 
@@ -70,7 +135,6 @@ object Policy {
 
     fun question(c: Context): String = prefs(c).getString("q", "") ?: ""
 
-    // Jawab ko trim + chhota (lowercase) + extra space hata kar compare karte hain
     private fun normAnswer(a: String) =
         a.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 
@@ -88,6 +152,7 @@ object Policy {
             .remove("qlock_boot")
             .remove("qlock_tamper_logged")
             .commit()
+        LockoutService.stop(c)
     }
 
     private fun bootCount(c: Context): Int = try {
@@ -105,6 +170,7 @@ object Policy {
             .remove("qlock_boot")
             .remove("qlock_tamper_logged")
             .commit()
+        LockoutService.stop(c)
     }
 
     private fun startLockout(c: Context, durationMs: Long) {
@@ -120,15 +186,32 @@ object Policy {
             .putLong("qlock", nowWall + clamped)
             .putBoolean("qlock_tamper_logged", false)
             .commit()
-        enforceTimeLock(c)
+        LockoutService.start(c)
+    }
+
+    // Har second notification / UI tick ke liye lightweight monotonic read
+    fun peekLockLeftMs(c: Context): Long {
+        val p = prefs(c)
+        val savedRem = p.getLong("qlock_rem", 0L)
+        if (savedRem <= 0L) return 0L
+        val savedElapsed = p.getLong("qlock_elapsed", -1L)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val savedBoot = p.getInt("qlock_boot", -1)
+        val nowBoot = bootCount(c)
+        val rebooted = (savedBoot != -1 && nowBoot != -1 && nowBoot != savedBoot) ||
+            (savedElapsed < 0L) ||
+            (nowElapsed < savedElapsed)
+        if (rebooted) {
+            return syncLockout(c, isBootEvent = false)
+        }
+        val passed = (nowElapsed - savedElapsed).coerceAtLeast(0L)
+        return (savedRem - passed).coerceAtLeast(0L)
     }
 
     /**
-     * Tamper-proof & reboot-safe lockout computation:
-     * - Bina reboot ke: sirf monotonic SystemClock.elapsedRealtime() se time ghatta hai,
-     *   wall clock (currentTimeMillis) ke saath cross-check hota hai -> Date/Time badalne par 0 bypass.
-     * - Reboot hone par: remaining duration SharedPreferences se resume hoti hai,
-     *   wall clock jump par bharosa nahi kiya jata -> Power off / Restart se timer reset ya bypass nahi hota.
+     * Pure internal monotonic timer (Settings Date/Time ko bina chhede):
+     * - Sirf SystemClock.elapsedRealtime() se time ghatta hai (Date/Time badalne ka 0 asar).
+     * - Power off / restart par bacha hua samay surakshit rehta hai aur phone ON hote hi wahin se resume hota hai.
      */
     private fun syncLockout(c: Context, isBootEvent: Boolean): Long {
         val p = prefs(c)
@@ -136,7 +219,7 @@ object Policy {
         val nowWall = System.currentTimeMillis()
         val nowBoot = bootCount(c)
 
-        // v7 se v8 upgrade compatibility: agar purana qlock active tha to naye format mein migrate karo
+        // Purane version se upgrade compatibility
         if (!p.contains("qlock_rem")) {
             val legacyEnd = p.getLong("qlock", 0L)
             val legacyLeft = legacyEnd - nowWall
@@ -170,9 +253,6 @@ object Policy {
         var clockTampered = false
 
         if (rebooted) {
-            // Boot event par bacha hua time poora surakshit rakho aur naye boot par re-anchor karo.
-            // Agar BootReceiver miss hua aur user seedha app khole, to sirf is boot ka monotonic
-            // uptime (nowElapsed) hi count hoga - wall clock badal kar + reboot se bypass namumkin.
             passedMs = if (isBootEvent) 0L else nowElapsed.coerceAtLeast(0L)
         } else {
             val deltaElapsed = (nowElapsed - savedElapsed).coerceAtLeast(0L)
@@ -180,13 +260,13 @@ object Policy {
             if (abs(deltaWall - deltaElapsed) > CLOCK_SKEW_THRESHOLD_MS) {
                 clockTampered = true
             }
-            // Monotonic clock ko hi maano; wall clock aage/peeche karne ka koi asar nahi
             passedMs = deltaElapsed
         }
 
         val newRem = (savedRem - passedMs).coerceAtLeast(0L)
         if (newRem <= 0L) {
             clearLockoutState(c)
+            log(c, "Lockout timer khatam")
             return 0L
         }
 
@@ -201,39 +281,38 @@ object Policy {
             .commit()
 
         if (clockTampered && !alreadyLoggedTamper) {
-            log(c, "Time/Date badlav detect hua (lockout surakshit)")
+            log(c, "Time/Date badlav detect hua (timer surakshit)")
         }
 
         return newRem
     }
 
-    // 0 = lock nahi hai, warna kitne milliseconds baaki hain
     fun answerLockLeftMs(c: Context): Long = syncLockout(c, isBootEvent = false)
 
-    // App background mein jaane ya phone shutdown hone se pehle bacha hua time disk par save karo
     fun checkpointLockout(c: Context) {
         if (prefs(c).getLong("qlock_rem", 0L) > 0L) {
             syncLockout(c, isBootEvent = false)
         }
     }
 
-    // Phone restart hone par BootReceiver se call hota hai: remaining time preserve + re-anchor
     fun onBootLockout(c: Context) {
         val rem = syncLockout(c, isBootEvent = true)
         if (rem > 0L) {
             log(c, "Restart ke baad lockout jaari (${formatDuration(rem)} baaki)")
+            LockoutService.start(c)
         }
     }
 
+    // Hamesha poore seconds ke saath dikhao (ghante, min aur sec teeno)
     fun formatDuration(ms: Long): String {
         val totalSec = ((ms + 999L) / 1000L).coerceAtLeast(1L)
         val hours = totalSec / 3600L
         val mins = (totalSec % 3600L) / 60L
         val secs = totalSec % 60L
         return when {
-            hours > 0L -> if (mins > 0L) "${hours} ghante ${mins} min" else "${hours} ghante"
-            mins > 0L -> if (secs > 0L) "${mins} min ${secs} sec" else "${mins} min"
-            else -> "${secs} sec"
+            hours > 0L -> String.format(Locale.US, "%d ghante %02d min %02d sec", hours, mins, secs)
+            mins > 0L -> String.format(Locale.US, "%d min %02d sec", mins, secs)
+            else -> String.format(Locale.US, "%d sec", secs)
         }
     }
 
@@ -261,68 +340,27 @@ object Policy {
 
     fun answerTriesLeft(c: Context): Int = 3 - (prefs(c).getInt("qfails", 0) % 3)
 
-    // ---------- Device Owner (ADB setup) & Date/Time Lock ----------
-    // true = ADB se device owner set ho chuka hai, setup guide ki zarurat nahi
+    // ---------- Device Owner (ADB setup) ----------
     fun isOwner(c: Context) = dpm(c).isDeviceOwnerApp(c.packageName)
 
-    // Device Owner hone par Settings se Date/Time badalna block + automatic time ON force karo
-    fun enforceTimeLock(c: Context): Boolean {
-        if (!isOwner(c)) return false
+    // v8 mein laga hua Settings Date/Time lock hatao taaki user freely manual Date/Time badal sake
+    fun releaseTimeLock(c: Context) {
+        if (!isOwner(c)) return
         val d = dpm(c)
         val a = admin(c)
-        var applied = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
-                d.addUserRestriction(a, UserManager.DISALLOW_CONFIG_DATE_TIME)
-                applied = true
+                d.clearUserRestriction(a, UserManager.DISALLOW_CONFIG_DATE_TIME)
             } catch (_: Throwable) {
             }
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                d.setAutoTimeEnabled(a, true)
-                applied = true
-            } catch (_: Throwable) {
-            }
-        } else {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             try {
                 @Suppress("DEPRECATION")
-                d.setAutoTimeRequired(a, true)
-                applied = true
+                d.setAutoTimeRequired(a, false)
             } catch (_: Throwable) {
             }
         }
-        return applied
-    }
-
-    fun isTimeLockActive(c: Context): Boolean {
-        if (!isOwner(c)) return false
-        val d = dpm(c)
-        val a = admin(c)
-        val restricted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            try {
-                d.getUserRestrictions(a).getBoolean(UserManager.DISALLOW_CONFIG_DATE_TIME, false)
-            } catch (_: Throwable) {
-                false
-            }
-        } else {
-            false
-        }
-        val autoTime = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                d.getAutoTimeEnabled(a)
-            } catch (_: Throwable) {
-                false
-            }
-        } else {
-            try {
-                @Suppress("DEPRECATION")
-                d.getAutoTimeRequired()
-            } catch (_: Throwable) {
-                false
-            }
-        }
-        return restricted || autoTime
     }
 
     // ---------- Theme (sirf Light ya Dark) ----------

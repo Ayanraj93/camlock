@@ -15,20 +15,45 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 
 class CamService : Service() {
 
     companion object {
+        private const val CHANNEL_ID = "cam"
+        private const val NOTIF_ID = 1
         const val ACTION_STOP = "com.raj.camlock.STOP"
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var registered = false
+    private var endElapsed = 0L
 
-    private val screenOff = object : BroadcastReceiver() {
+    private val sysReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
-            Policy.log(c, "Screen off -> auto OFF")
-            finish()
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    Policy.log(c, "Screen off -> auto OFF")
+                    finish()
+                }
+                Intent.ACTION_SHUTDOWN -> {
+                    Policy.log(c, "Power off -> auto OFF")
+                    finish()
+                }
+            }
+        }
+    }
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            val rem = endElapsed - SystemClock.elapsedRealtime()
+            if (rem <= 0L) {
+                Policy.log(this@CamService, "Timer khatam -> auto OFF")
+                finish()
+                return
+            }
+            updateNotification(rem)
+            handler.postDelayed(this, 1000L)
         }
     }
 
@@ -40,18 +65,45 @@ class CamService : Service() {
             return START_NOT_STICKY
         }
         val durationMs = intent?.getLongExtra("durationMs", -1L) ?: -1L
-        val endAt = intent?.getLongExtra("endAt", 0L) ?: 0L
-        val left = if (durationMs > 0L) durationMs else (endAt - System.currentTimeMillis())
+        val left = if (durationMs > 0L) durationMs else Policy.cameraSessionLeftMs(this)
         if (left <= 0L) {
             finish()
             return START_NOT_STICKY
         }
-        val notifEndAt = if (endAt > 0L) endAt else (System.currentTimeMillis() + left)
 
+        endElapsed = SystemClock.elapsedRealtime() + left
+        Policy.startCameraSession(this, left)
+
+        ensureChannel()
+        val n = buildNotification(left)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+
+        if (!registered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SHUTDOWN)
+            }
+            registerReceiver(sysReceiver, filter)
+            registered = true
+        }
+
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed(ticker, 1000L)
+        return START_NOT_STICKY
+    }
+
+    private fun ensureChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel("cam", "Camera session", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_ID, "Camera session", NotificationManager.IMPORTANCE_LOW)
         )
+    }
+
+    private fun buildNotification(remMs: Long): Notification {
         val stop = PendingIntent.getService(
             this, 0,
             Intent(this, CamService::class.java).setAction(ACTION_STOP),
@@ -65,48 +117,42 @@ class CamService : Service() {
             "Abhi OFF", stop
         ).build()
 
-        val n = Notification.Builder(this, "cam")
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle("Camera ON hai")
-            .setContentText("Timer khatam hote hi apne aap band ho jayega")
-            .setWhen(notifEndAt)
-            .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+            .setContentText("Auto OFF mein baaki: ${Policy.formatDuration(remMs)}")
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(action)
             .build()
+    }
 
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(1, n)
-        }
-
-        if (!registered) {
-            registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
-            registered = true
-        }
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({
-            Policy.log(this, "Timer khatam -> auto OFF")
-            finish()
-        }, left)
-        return START_NOT_STICKY
+    private fun updateNotification(remMs: Long) {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.notify(NOTIF_ID, buildNotification(remMs))
     }
 
     private fun finish() {
         handler.removeCallbacksAndMessages(null)
-        Policy.setCamera(this, false)
+        Policy.clearCameraSession(this)
+        if (Policy.isOn(this)) {
+            Policy.setCamera(this, false)
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         if (registered) {
-            unregisterReceiver(screenOff)
+            try {
+                unregisterReceiver(sysReceiver)
+            } catch (_: Throwable) {
+            }
             registered = false
         }
+        Policy.clearCameraSession(this)
         // Service kisi bhi wajah se band ho, camera band hi rahe
         if (Policy.isOn(this)) Policy.setCamera(this, false)
         super.onDestroy()
